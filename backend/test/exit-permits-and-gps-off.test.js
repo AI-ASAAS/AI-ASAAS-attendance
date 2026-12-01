@@ -15,6 +15,7 @@ const db = require('../src/config/database');
 const app = require('../src/secure-app');
 const policy = require('../src/services/attendance-policy');
 const security = require('../src/services/session-security');
+const { closeScheduled } = require('../src/services/duty-maintenance');
 
 function makeToken(accountId) {
   const raw = crypto.randomBytes(24).toString('hex');
@@ -151,10 +152,28 @@ test('Exit Permits & GPS-Off Auto-Checkout: end-to-end DB + API behavior', async
     assert.equal(gpsOffAutoExit.body.data.auto_exit, true);
     assert.equal(gpsOffAutoExit.body.data.action, 'exit');
 
-    const afterExit = (await db.query('SELECT state, gps_state, exit_reason FROM duty_records WHERE employee_id=$1 AND shift_start=$2', [empUser.id, nowIso])).rows[0];
+    const afterExit = (await db.query('SELECT state, gps_state, exit_reason, deduct_away FROM duty_records WHERE employee_id=$1 AND shift_start=$2', [empUser.id, nowIso])).rows[0];
     assert.equal(afterExit.state, 'outside');
     assert.equal(afterExit.gps_state, 'gps_off');
+    assert.equal(afterExit.deduct_away, true);
     assert.match(afterExit.exit_reason, /GPS/);
+
+    // 6. App stopped / stale GPS (> 5 min) without permit -> closeScheduled auto-exits at last_seen and enables deduct_away
+    const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const twentyMinAgo = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+    await db.query(
+      `UPDATE duty_records SET state='inside', gps_state='inside', first_in=$1, last_seen=$2, last_out=NULL, away_started=NULL, deduct_away=0, exit_reason=NULL
+       WHERE employee_id=$3 AND shift_start=$4`,
+      [twentyMinAgo, tenMinAgo, empUser.id, nowIso]
+    );
+    await closeScheduled();
+    const afterAppStop = (await db.query('SELECT state, gps_state, last_out, away_started, deduct_away, exit_reason FROM duty_records WHERE employee_id=$1 AND shift_start=$2', [empUser.id, nowIso])).rows[0];
+    assert.equal(afterAppStop.state, 'outside');
+    assert.equal(afterAppStop.gps_state, 'app_stopped');
+    assert.equal(afterAppStop.last_out, tenMinAgo);
+    assert.equal(afterAppStop.away_started, tenMinAgo);
+    assert.equal(afterAppStop.deduct_away, true);
+    assert.match(afterAppStop.exit_reason, /إيقاف التطبيق/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

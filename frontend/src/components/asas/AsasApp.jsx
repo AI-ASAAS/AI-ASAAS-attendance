@@ -8812,11 +8812,18 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
               تسجيل الحضور
             </a>
             <a
+              href="#permits"
+              aria-current={empPage === 'permits' ? 'page' : undefined}
+              onClick={(e) => { e.preventDefault(); setEmpPage('permits'); loadExitPermits(); }}
+            >
+              تصريح الخروج
+            </a>
+            <a
               href="#leave"
               aria-current={empPage === 'leave' ? 'page' : undefined}
-              onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); loadExitPermits(); }}
+              onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); }}
             >
-              الإجازات والتصاريح
+              الإجازات
             </a>
             <a
               href="#history"
@@ -9067,7 +9074,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                 variant={activeExitPermit ? 'glass' : 'primary'}
                 size="sm"
                 icon="shieldCheck"
-                onClick={() => { setEmpPage('leave'); loadLeaves(); loadExitPermits(); }}
+                onClick={() => { setEmpPage('permits'); loadExitPermits(); }}
               >
                 {activeExitPermit ? 'عرض التصاريح' : 'طلب تصريح خروج'}
               </Button>
@@ -9408,7 +9415,12 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
               </div>
             )}
           </Card>
+        </>
+      )}
 
+      {/* SUBPAGE 2B: Exit Permits (Separated from Leave) */}
+      {empPage === 'permits' && (
+        <>
           <Card>
             <div className="asas-card-head">
               <div>
@@ -9855,12 +9867,20 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
           الحضور
         </a>
         <a
+          href="#permits"
+          aria-current={empPage === 'permits' ? 'page' : undefined}
+          onClick={(e) => { e.preventDefault(); setEmpPage('permits'); loadExitPermits(); }}
+        >
+          <Icon name="shieldCheck" />
+          تصريح الخروج
+        </a>
+        <a
           href="#leave"
           aria-current={empPage === 'leave' ? 'page' : undefined}
-          onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); loadExitPermits(); }}
+          onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); }}
         >
           <Icon name="briefcase" />
-          الإجازات والتصاريح
+          الإجازات
         </a>
         <a
           href="#history"

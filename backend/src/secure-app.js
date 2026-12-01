@@ -1230,7 +1230,8 @@ app.post('/api/attendance/action',employee,wrap(async(req,res)=>{
      if(!automatic) reason = 'انتهاء ساعات الدوام الرسمي في الموعد';
     }
    }
-   record=(await c.query("UPDATE duty_records SET state='outside',last_out=$1,away_started=$1,exit_reason=$2,exit_candidate=NULL,last_seen=$1,gps_state=$3 WHERE id=$4 RETURNING *",[now,reason,location.state,record.id])).rows[0];
+   const enforceDeductAway = !isRemote && !(await hasActiveExitPermit(c, req.user.id, now));
+   record=(await c.query("UPDATE duty_records SET state='outside',last_out=$1,away_started=$1,exit_reason=$2,exit_candidate=NULL,last_seen=$1,gps_state=$3,deduct_away=CASE WHEN $5=1 THEN 1 ELSE deduct_away END WHERE id=$4 RETURNING *",[now,reason,location.state,record.id,enforceDeductAway?1:0])).rows[0];
    await event(c,req.user,record,automatic?'auto_exit':'exit',b,{location,fix:b.fix,branch_snapshot:branch,is_auto:isAuto,exit_reason:reason,biometric:b.biometric});
    if(req.user.email){
     const timeStr=new Date(now).toLocaleTimeString('ar-YE',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Aden'});
@@ -1381,7 +1382,7 @@ app.post('/api/attendance/gps-off', employee, wrap(async (req, res) => {
   const branch = (await c.query('SELECT * FROM branches WHERE id=$1', [record.branch_id || req.user.branch_id || 1])).rows[0] || { id: 1, name: 'الفرع الرئيسي' };
   const exitReason = 'إيقاف خدمة الموقع (GPS) بدون تصريح خروج';
   record = (await c.query(
-   "UPDATE duty_records SET state='outside', last_out=$1, away_started=$1, exit_reason=$2, exit_candidate=NULL, last_seen=$1, gps_state='gps_off' WHERE id=$3 RETURNING *",
+   "UPDATE duty_records SET state='outside', last_out=$1, away_started=$1, exit_reason=$2, exit_candidate=NULL, last_seen=$1, gps_state='gps_off', deduct_away=1 WHERE id=$3 RETURNING *",
    [now, exitReason, record.id]
   )).rows[0];
 

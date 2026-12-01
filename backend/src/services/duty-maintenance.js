@@ -55,6 +55,44 @@ async function closeScheduled() {
         VALUES($1, $2, 'overdue_day_close', $3)
       `, [record.id, record.employee_id, JSON.stringify({ closed_at: nowIso })]);
     }
+
+    // 3. Auto-exit on-site employees whose app stopped / GPS heartbeat went silent > 5 minutes without an active exit permit
+    const fiveMinutesAgoIso = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
+    const staleAppRecords = await client.query(`
+      SELECT r.*
+      FROM duty_records r
+      JOIN accounts a ON a.id = r.employee_id
+      WHERE r.state = 'inside'
+        AND COALESCE(a.is_remote, 0) = 0
+        AND COALESCE(r.is_remote, 0) = 0
+        AND COALESCE(r.last_seen, r.first_in) <= $1
+    `, [fiveMinutesAgoIso]);
+    for (const record of staleAppRecords.rows) {
+      const activePermit = (await client.query(`
+        SELECT id FROM exit_permits
+        WHERE employee_id = $1 AND status = 'approved'
+          AND (permit_date = $2 OR permit_date = 'permanent')
+        LIMIT 1
+      `, [record.employee_id, todayAden])).rows[0];
+      if (activePermit) continue;
+
+      const effectiveOut = record.last_seen || record.first_in || nowIso;
+      await client.query(`
+        UPDATE duty_records
+        SET state = 'outside',
+            last_out = $1,
+            away_started = $1,
+            deduct_away = 1,
+            gps_state = 'app_stopped',
+            exit_reason = 'إيقاف التطبيق أو انقطاع إشارة GPS بدون تصريح خروج',
+            exit_candidate = NULL
+        WHERE id = $2
+      `, [effectiveOut, record.id]);
+      await client.query(`
+        INSERT INTO attendance_events(record_id, employee_id, kind, details)
+        VALUES($1, $2, 'app_stopped_exit', $3)
+      `, [record.id, record.employee_id, JSON.stringify({ effective_out: effectiveOut, detected_at: nowIso })]);
+    }
   });
 }
 
