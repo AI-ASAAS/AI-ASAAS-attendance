@@ -8741,13 +8741,40 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 3000 }
     );
 
-    // 3. Heartbeat (20s normal, accelerated to 6s if pending exit)
+    // 3. Heartbeat (20s normal, accelerated to 6s if pending exit) + GPS permission verification
+    let permStatus = null;
+    if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(p => {
+        if (isCancelled) return;
+        permStatus = p;
+        if (p.state === 'denied' && isInsideRef.current) {
+          reportGpsOff('permission_denied');
+        }
+        p.onchange = () => {
+          if (!isCancelled && p.state === 'denied' && isInsideRef.current) {
+            reportGpsOff('permission_denied');
+          }
+        };
+      }).catch(() => {});
+    }
+
     const intervalId = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         navigator.geolocation.getCurrentPosition(
           onPos,
-          () => {
-            navigator.geolocation.getCurrentPosition(onPos, () => {}, { enableHighAccuracy: false, timeout: 5000, maximumAge: 10000 });
+          (hbErr) => {
+            if (!isCancelled && (hbErr?.code === 1 || hbErr?.code === 2)) {
+              reportGpsOff(hbErr.code === 1 ? 'permission_denied' : 'position_unavailable');
+            }
+            navigator.geolocation.getCurrentPosition(
+              onPos,
+              (hbFallbackErr) => {
+                if (!isCancelled && (hbFallbackErr?.code === 1 || hbFallbackErr?.code === 2)) {
+                  reportGpsOff(hbFallbackErr.code === 1 ? 'permission_denied' : 'position_unavailable');
+                }
+              },
+              { enableHighAccuracy: false, timeout: 5000, maximumAge: 10000 }
+            );
           },
           { enableHighAccuracy: true, timeout: 5000, maximumAge: 4000 }
         );
@@ -8756,6 +8783,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
 
     return () => {
       isCancelled = true;
+      if (permStatus) permStatus.onchange = null;
       navigator.geolocation.clearWatch(watchId);
       clearInterval(intervalId);
     };
@@ -8786,9 +8814,9 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
             <a
               href="#leave"
               aria-current={empPage === 'leave' ? 'page' : undefined}
-              onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); }}
+              onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); loadExitPermits(); }}
             >
-              الإجازات
+              الإجازات والتصاريح
             </a>
             <a
               href="#history"
@@ -9005,7 +9033,47 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
 
       {/* SUBPAGE 1: Attendance & Duty Status */}
       {empPage === 'duty' && (
-        <Card title="حالة وتسجيل دوام اليوم" icon="clock">
+        <>
+          {!isRemote && (
+            <Glass
+              style={{
+                marginBottom: 14,
+                padding: '12px 16px',
+                borderRadius: 14,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+                border: activeExitPermit ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--hairline)'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 200, flex: 1 }}>
+                <Icon name="shieldCheck" style={{ width: 20, height: 20, color: activeExitPermit ? 'var(--paid)' : 'var(--accent)', flexShrink: 0 }} />
+                <div>
+                  <strong style={{ fontSize: 13.5, display: 'block', color: 'var(--text)' }}>
+                    {activeExitPermit
+                      ? `تصريح خروج معتمد ساري (${activeExitPermit.permit_date === 'permanent' ? 'دائم' : date(activeExitPermit.permit_date)})`
+                      : 'فرض تفعيل GPS — تصريح الخروج'}
+                  </strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
+                    {activeExitPermit
+                      ? `السبب: ${activeExitPermit.reason || 'مصرح له بالخروج'}`
+                      : 'في حال إيقاف خدمة الموقع (GPS) يتم تسجيل خروجك تلقائياً ما لم يكن لديك تصريح خروج معتمد.'}
+                  </span>
+                </div>
+              </div>
+              <Button
+                variant={activeExitPermit ? 'glass' : 'primary'}
+                size="sm"
+                icon="shieldCheck"
+                onClick={() => { setEmpPage('leave'); loadLeaves(); loadExitPermits(); }}
+              >
+                {activeExitPermit ? 'عرض التصاريح' : 'طلب تصريح خروج'}
+              </Button>
+            </Glass>
+          )}
+          <Card title="حالة وتسجيل دوام اليوم" icon="clock">
           <div className="asas-duty-inner-content">
             {/* 1. Status Banner: Clean, single status line without redundant badges or double icons */}
             <div className={`asas-hero-duty-banner ${isInside ? 'inside' : 'outside'}`}>
@@ -9195,6 +9263,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
             )}
           </div>
         </Card>
+        </>
       )}
 
       {/* Camera Modal */}
@@ -9788,10 +9857,10 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
         <a
           href="#leave"
           aria-current={empPage === 'leave' ? 'page' : undefined}
-          onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); }}
+          onClick={(e) => { e.preventDefault(); setEmpPage('leave'); loadLeaves(); loadExitPermits(); }}
         >
           <Icon name="briefcase" />
-          الإجازات
+          الإجازات والتصاريح
         </a>
         <a
           href="#history"

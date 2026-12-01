@@ -340,12 +340,14 @@ function Run-HealthCycle {
 Log-Message "=== ASAS 24/7 Watchdog initialized ===" "INFO"
 
 if ($Continuous) {
-    Log-Message "Entering continuous watchdog mode (checking every $IntervalSeconds seconds)..." "INFO"
+    Log-Message "Entering continuous watchdog mode (checking services every $IntervalSeconds seconds, GitHub auto-deploy every 15 minutes)..." "INFO"
     $cycleCount = 0
+    $lastAutoDeployAt = [DateTime]::MinValue
     while ($true) {
         try {
-            if (($cycleCount % 3) -eq 0) {
+            if (([DateTime]::UtcNow - $lastAutoDeployAt).TotalMinutes -ge 15) {
                 Sync-GitHubAutoDeploy
+                $lastAutoDeployAt = [DateTime]::UtcNow
             }
             $allOk = Run-HealthCycle
             $cycleCount++
