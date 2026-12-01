@@ -238,6 +238,94 @@ function Ensure-CloudflareTunnel {
     return $false
 }
 
+function Sync-GitHubAutoDeploy {
+    try {
+        $gitExe = Get-Command git.exe -ErrorAction SilentlyContinue
+        if (-not $gitExe) { return }
+
+        & git -C $BaseDir fetch origin main --quiet 2>$null
+        if ($LASTEXITCODE -ne 0) { return }
+
+        $localHead = (& git -C $BaseDir rev-parse HEAD 2>$null).Trim()
+        $remoteHead = (& git -C $BaseDir rev-parse origin/main 2>$null).Trim()
+        if (-not $localHead -or -not $remoteHead -or $localHead -eq $remoteHead) {
+            return
+        }
+
+        Log-Message "New GitHub commit detected ($localHead -> $remoteHead). Starting auto-deploy..." "INFO"
+
+        & git -C $BaseDir pull --ff-only origin main 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Log-Message "Auto-deploy skipped: git pull --ff-only failed (local changes or diverged history)." "WARN"
+            return
+        }
+
+        $changedFiles = @(& git -C $BaseDir diff --name-only $localHead $remoteHead 2>$null)
+        $backendChanged = [bool]($changedFiles | Where-Object { $_ -like "backend/*" })
+        $backendPkgChanged = [bool]($changedFiles | Where-Object { $_ -eq "backend/package.json" -or $_ -eq "backend/package-lock.json" })
+        $frontendChanged = [bool]($changedFiles | Where-Object { $_ -like "frontend/*" })
+        $frontendPkgChanged = [bool]($changedFiles | Where-Object { $_ -eq "frontend/package.json" -or $_ -eq "frontend/package-lock.json" })
+        $proxyChanged = [bool]($changedFiles | Where-Object { $_ -eq "smart-proxy-7443.js" })
+
+        if ($backendPkgChanged) {
+            Log-Message "Auto-deploy: installing backend dependencies..." "INFO"
+            Push-Location (Join-Path $BaseDir "backend")
+            try { & npm.cmd install --omit=dev 2>&1 | Out-Null } finally { Pop-Location }
+        }
+
+        if ($frontendPkgChanged) {
+            Log-Message "Auto-deploy: installing frontend dependencies..." "INFO"
+            Push-Location (Join-Path $BaseDir "frontend")
+            try { & npm.cmd install 2>&1 | Out-Null } finally { Pop-Location }
+        }
+
+        if ($frontendChanged) {
+            Log-Message "Auto-deploy: building frontend production bundle..." "INFO"
+            Push-Location (Join-Path $BaseDir "frontend")
+            $buildOk = $false
+            try {
+                & npm.cmd run build 2>&1 | Out-Null
+                $buildOk = ($LASTEXITCODE -eq 0)
+            } finally {
+                Pop-Location
+            }
+            if (-not $buildOk) {
+                Log-Message "Auto-deploy: frontend build failed! Keeping current frontend running." "ERROR"
+            } else {
+                $feConn = Get-NetTCPConnection -LocalPort 7442 -State Listen -ErrorAction SilentlyContinue
+                if ($feConn) {
+                    try { Stop-Process -Id $feConn.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
+                }
+                Ensure-Frontend | Out-Null
+            }
+        }
+
+        if ($backendChanged) {
+            Log-Message "Auto-deploy: restarting backend service..." "INFO"
+            $beConn = Get-NetTCPConnection -LocalPort 6500 -State Listen -ErrorAction SilentlyContinue
+            if ($beConn) {
+                try { Stop-Process -Id $beConn.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
+            }
+            Ensure-Backend | Out-Null
+        }
+
+        if ($proxyChanged) {
+            Log-Message "Auto-deploy: restarting smart proxy..." "INFO"
+            foreach ($p in @(8443, 7443)) {
+                $prConn = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
+                if ($prConn) {
+                    try { Stop-Process -Id $prConn.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
+                }
+            }
+            Ensure-SmartProxy | Out-Null
+        }
+
+        Log-Message "Auto-deploy completed successfully for commit $remoteHead." "SUCCESS"
+    } catch {
+        Log-Message "Auto-deploy error: $($_.Exception.Message)" "ERROR"
+    }
+}
+
 function Run-HealthCycle {
     $dbOk = Ensure-SqliteDb
     $beOk = Ensure-Backend
@@ -256,6 +344,9 @@ if ($Continuous) {
     $cycleCount = 0
     while ($true) {
         try {
+            if (($cycleCount % 3) -eq 0) {
+                Sync-GitHubAutoDeploy
+            }
             $allOk = Run-HealthCycle
             $cycleCount++
             # Log periodic heartbeat every 30 minutes (90 cycles of 20s)
