@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.*;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.location.*;
 import android.os.*;
 import org.json.*;
@@ -21,11 +22,15 @@ public class LocationService extends Service implements LocationListener {
  }
  private Notification notification(String text){
   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-  return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("أساس · حضور مفتوح").setContentText(text).setContentIntent(open).setOngoing(true).build();
+  return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_asas_notification).setColor(0xFFBA9555).setContentTitle("أساس · حضور مفتوح").setContentText(text).setContentIntent(open).setOngoing(true).build();
  }
  private void status(String text){getSystemService(NotificationManager.class).notify(10,notification(text));}
  @Override public int onStartCommand(Intent intent,int flags,int startId){
-  startForeground(10,notification("متابعة الموقع أثناء الدوام فقط"));
+  if (Build.VERSION.SDK_INT >= 34) {
+   startForeground(10,notification("متابعة الموقع أثناء الدوام فقط"),ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+  } else {
+   startForeground(10,notification("متابعة الموقع أثناء الدوام فقط"));
+  }
   if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){status("إذن الموقع غير متاح؛ افتح التطبيق");stopSelf();return START_NOT_STICKY;}
   manager=(LocationManager)getSystemService(LOCATION_SERVICE);
   for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER})try{if(manager.isProviderEnabled(provider))manager.requestLocationUpdates(provider,30000,0,this);}catch(SecurityException ignored){}
