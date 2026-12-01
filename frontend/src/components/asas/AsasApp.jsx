@@ -9378,22 +9378,13 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
       {/* SUBPAGE 2B: Exit Permits (Separated from Leave) */}
       {empPage === 'permits' && (
         <>
-          <Card>
-            <div className="asas-card-head">
-              <div>
-                <h2 className="asas-card-title">تصاريح الخروج (فرض GPS أثناء الدوام)</h2>
-                <p className="asas-card-sub">
-                  {activeExitPermit
-                    ? `لديك تصريح خروج معتمد (${activeExitPermit.permit_date === 'permanent' ? 'دائم' : date(activeExitPermit.permit_date)}) — لن يتم تسجيل خروجك تلقائياً عند إيقاف GPS.`
-                    : 'يتم فرض تفعيل خدمة الموقع (GPS) أثناء الدوام؛ في حال إيقاف GPS يتم تسجيل خروجك تلقائياً ما لم يكن لديك تصريح خروج معتمد من الإدارة.'}
-                </p>
-              </div>
-              <button className="asas-btn sm" onClick={loadExitPermits} disabled={loadingExitPermits}>
-                <Icon name="refresh" />
-                <span>تحديث</span>
-              </button>
-            </div>
-            <div className="asas-card-body">
+          <Card title="تقديم طلب تصريح خروج" icon="shieldCheck">
+            <div style={{ padding: 14 }}>
+              <p className="asas-muted" style={{ fontSize: 12.5, margin: '0 0 16px', lineHeight: 1.6 }}>
+                {activeExitPermit
+                  ? `لديك تصريح خروج معتمد (${activeExitPermit.permit_date === 'permanent' ? 'دائم' : date(activeExitPermit.permit_date)}) — لن يتم تسجيل خروجك تلقائياً عند إيقاف GPS.`
+                  : 'عند إيقاف خدمة الموقع (GPS) أثناء الدوام يتم تسجيل خروجك تلقائياً ما لم يكن لديك تصريح خروج معتمد من الإدارة.'}
+              </p>
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -9416,53 +9407,53 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                     setBusy(false);
                   }
                 }}
-                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: 12, alignItems: 'end', marginBottom: 16 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
               >
-                <Field label="تاريخ التصريح">
-                  <input
+                <div className="asas-form-grid">
+                  <Field
+                    label="تاريخ التصريح"
                     type="date"
-                    className="asas-input num"
-                    dir="ltr"
+                    required
                     value={exitPermitForm.permit_date}
                     onChange={e => setExitPermitForm(p => ({ ...p, permit_date: e.target.value }))}
-                    required
                   />
-                </Field>
-                <Field label="من الساعة (اختياري)">
-                  <input
+                  <Field
+                    label="من الساعة (اختياري)"
                     type="time"
-                    className="asas-input num"
-                    dir="ltr"
                     value={exitPermitForm.from_time}
                     onChange={e => setExitPermitForm(p => ({ ...p, from_time: e.target.value }))}
                   />
-                </Field>
-                <Field label="إلى الساعة (اختياري)">
-                  <input
+                  <Field
+                    label="إلى الساعة (اختياري)"
                     type="time"
-                    className="asas-input num"
-                    dir="ltr"
                     value={exitPermitForm.to_time}
                     onChange={e => setExitPermitForm(p => ({ ...p, to_time: e.target.value }))}
                   />
-                </Field>
-                <Field label="سبب تصريح الخروج">
-                  <input
-                    type="text"
-                    className="asas-input"
-                    placeholder="مثال: مهمة عمل خارجية / ظرف طارئ"
-                    value={exitPermitForm.reason}
-                    onChange={e => setExitPermitForm(p => ({ ...p, reason: e.target.value }))}
-                    required
-                  />
-                </Field>
-                <div>
-                  <Button type="submit" variant="primary" icon="shieldCheck" disabled={busy} style={{ width: '100%' }}>
-                    إرسال طلب تصريح خروج
-                  </Button>
                 </div>
+                <Field
+                  label="سبب تصريح الخروج"
+                  required
+                  placeholder="مثال: مهمة عمل خارجية / ظرف طارئ"
+                  value={exitPermitForm.reason}
+                  onChange={e => setExitPermitForm(p => ({ ...p, reason: e.target.value }))}
+                />
+                <Button type="submit" variant="primary" icon="shieldCheck" disabled={busy} style={{ alignSelf: 'flex-start' }}>
+                  إرسال طلب تصريح خروج
+                </Button>
               </form>
+            </div>
+          </Card>
 
+          <Card
+            title="سجل تصاريح الخروج"
+            icon="list"
+            actions={
+              <Button variant="glass" size="sm" icon="refresh" onClick={loadExitPermits} loading={loadingExitPermits}>
+                تحديث
+              </Button>
+            }
+          >
+            <div style={{ padding: 14 }}>
               {exitPermits.length === 0 && !loadingExitPermits ? (
                 <Empty>لا توجد تصاريح خروج مسجلة حتى الآن.</Empty>
               ) : (
@@ -9510,7 +9501,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                     {exitPermits.map(p => (
                       <Glass key={p.id} className="asas-leave-card">
                         <div className="asas-leave-card-head">
-                          <div>
+                          <div style={{ minWidth: 0 }}>
                             <strong className="num" dir="ltr" style={{ fontSize: 13.5 }}>
                               {p.permit_date === 'permanent' ? 'تصريح دائم' : date(p.permit_date)}
                             </strong>
@@ -9525,9 +9516,9 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                           </span>
                         </div>
                         <div className="asas-leave-card-body">
-                          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--text)' }}>{p.reason}</p>
+                          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--text)', overflowWrap: 'anywhere' }}>{p.reason}</p>
                           {p.admin_note && (
-                            <div style={{ marginTop: 4, fontSize: 12, color: 'var(--text-3)' }}>ملاحظة الإدارة: {p.admin_note}</div>
+                            <div style={{ marginTop: 4, fontSize: 12, color: 'var(--text-3)', overflowWrap: 'anywhere' }}>ملاحظة الإدارة: {p.admin_note}</div>
                           )}
                         </div>
                       </Glass>
@@ -9829,7 +9820,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
           onClick={(e) => { e.preventDefault(); setEmpPage('permits'); loadExitPermits(); }}
         >
           <Icon name="shieldCheck" />
-          تصريح الخروج
+          التصاريح
         </a>
         <a
           href="#leave"
