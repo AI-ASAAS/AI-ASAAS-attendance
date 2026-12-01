@@ -254,6 +254,7 @@ const tabs = [
   ['qr', 'رموز QR المعتمدة', 'qrCode'],
   ['shifts', 'الدوام والاحتساب', 'clock'],
   ['leave', 'طلبات الإجازات', 'receipt'],
+  ['exit_permits', 'تصاريح الخروج', 'shieldCheck'],
   ['audit', 'الرقابة وسجل العمليات', 'shieldCheck'],
   ['settings', 'إعدادات النظام', 'settings']
 ];
@@ -1984,6 +1985,7 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
     blocked_keywords: '',
     custom_note: ''
   });
+  const [permitForm, setPermitForm] = useState({ employee_id: '', reason: '', permit_date: today(), from_time: '', to_time: '', admin_note: '' });
 
   const can = p => user?.role === 'super_admin' || user?.permissions?.includes(p);
 
@@ -2088,6 +2090,7 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
       } else {
         const path = tab === 'qr' ? '/admin/branches'
           : tab === 'leave' ? '/leave'
+          : tab === 'exit_permits' ? '/exit-permits'
           : tab === 'settings' ? '/admin/settings'
           : tab === 'announcements' ? '/announcements'
           : `/admin/${tab}`;
@@ -2125,6 +2128,11 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
           }).catch(() => {});
         }
         if (tab === 'announcements' && Array.isArray(result)) setAnnouncements(result);
+        if (tab === 'exit_permits' && allEmployees.length === 0) {
+          api('/admin/accounts').then(accs => {
+            if (Array.isArray(accs)) setAllEmployees(accs.filter(a => a.role === 'employee' && a.active !== false));
+          }).catch(() => {});
+        }
       }
     } catch (e) {
       if (showBusy) {
@@ -5449,6 +5457,299 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
             </Card>
           )}
 
+          {tab === 'exit_permits' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {(can('leave.review') || can('employees.write')) && (
+                <Card>
+                  <div className="asas-card-head">
+                    <div>
+                      <h2 className="asas-card-title">منح تصريح خروج مباشر (إعفاء GPS)</h2>
+                      <p className="asas-card-sub">
+                        الموظفون غير المصرح لهم يتم تسجيل خروجهم تلقائياً فور إيقاف خدمة الموقع (GPS). امنح تصريحاً يومياً أو دائماً للموظفين المصرح لهم بالخروج أو العمل الميداني.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="asas-card-body">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!permitForm.employee_id) return setError('يرجى اختيار الموظف أولاً');
+                        setBusy(true);
+                        setError('');
+                        setMessage('');
+                        try {
+                          await api('/exit-permits', 'POST', {
+                            employee_id: Number(permitForm.employee_id),
+                            permit_date: permitForm.permit_date || today(),
+                            from_time: permitForm.from_time || '',
+                            to_time: permitForm.to_time || '',
+                            reason: permitForm.reason?.trim() || 'تصريح خروج إداري معتمد',
+                            admin_note: permitForm.admin_note?.trim() || ''
+                          });
+                          setMessage('تم منح واعتماد تصريح الخروج للموظف بنجاح');
+                          setPermitForm({ employee_id: '', reason: '', permit_date: today(), from_time: '', to_time: '', admin_note: '' });
+                          await load(true);
+                        } catch (err) {
+                          setError(err.message);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, alignItems: 'end' }}
+                    >
+                      <Field label="الموظف">
+                        <select
+                          className="asas-input"
+                          value={permitForm.employee_id}
+                          onChange={e => setPermitForm(p => ({ ...p, employee_id: e.target.value }))}
+                          required
+                        >
+                          <option value="">— اختر الموظف —</option>
+                          {allEmployees.map(emp => (
+                            <option key={emp.id} value={emp.id}>
+                              {emp.name} ({emp.identifier})
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+
+                      <Field label="نوع التصريح">
+                        <select
+                          className="asas-input"
+                          value={permitForm.permit_date === 'permanent' ? 'permanent' : 'dated'}
+                          onChange={e => setPermitForm(p => ({ ...p, permit_date: e.target.value === 'permanent' ? 'permanent' : today() }))}
+                        >
+                          <option value="dated">تصريح ليوم محدد</option>
+                          <option value="permanent">تصريح دائم (إعفاء مستمر)</option>
+                        </select>
+                      </Field>
+
+                      {permitForm.permit_date !== 'permanent' && (
+                        <Field label="تاريخ التصريح">
+                          <input
+                            type="date"
+                            className="asas-input num"
+                            dir="ltr"
+                            value={permitForm.permit_date}
+                            onChange={e => setPermitForm(p => ({ ...p, permit_date: e.target.value }))}
+                            required
+                          />
+                        </Field>
+                      )}
+
+                      <Field label="من الساعة (اختياري)">
+                        <input
+                          type="time"
+                          className="asas-input num"
+                          dir="ltr"
+                          value={permitForm.from_time}
+                          onChange={e => setPermitForm(p => ({ ...p, from_time: e.target.value }))}
+                        />
+                      </Field>
+
+                      <Field label="إلى الساعة (اختياري)">
+                        <input
+                          type="time"
+                          className="asas-input num"
+                          dir="ltr"
+                          value={permitForm.to_time}
+                          onChange={e => setPermitForm(p => ({ ...p, to_time: e.target.value }))}
+                        />
+                      </Field>
+
+                      <Field label="سبب التصريح">
+                        <input
+                          type="text"
+                          className="asas-input"
+                          placeholder="مثال: مهمة ميدانية / مراجعة خارجية"
+                          value={permitForm.reason}
+                          onChange={e => setPermitForm(p => ({ ...p, reason: e.target.value }))}
+                        />
+                      </Field>
+
+                      <div>
+                        <Button type="submit" variant="primary" icon="shieldCheck" disabled={busy} style={{ width: '100%' }}>
+                          منح واعتماد التصريح
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                </Card>
+              )}
+
+              <Card>
+                <div className="asas-card-head">
+                  <div>
+                    <h2 className="asas-card-title">سجل وطلبات تصاريح الخروج</h2>
+                    <p className="asas-card-sub">
+                      اعتماد أو رفض طلبات تصريح الخروج المرسلة من الموظفين أو سحب التصاريح السارية.
+                    </p>
+                  </div>
+                  <div className="asas-actions">
+                    <Button variant="glass" size="sm" icon="refresh" onClick={() => load(true)} disabled={busy}>
+                      تحديث
+                    </Button>
+                  </div>
+                </div>
+                <div className="asas-card-body">
+                  <div className="asas-table-wrap asas-leave-table-view">
+                    <table className="asas-table">
+                      <thead>
+                        <tr>
+                          <th>الموظف</th>
+                          <th>التاريخ / النوع</th>
+                          <th>الوقت</th>
+                          <th>السبب</th>
+                          <th>المصدر</th>
+                          <th>الحالة</th>
+                          <th>الإجراء</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map(p => (
+                          <tr key={p.id}>
+                            <td>
+                              <strong>{p.name}</strong>
+                              <div style={{ fontSize: 11, color: 'var(--text-3)' }}>{p.identifier}{p.branch_name ? ` — ${p.branch_name}` : ''}</div>
+                            </td>
+                            <td>
+                              {p.permit_date === 'permanent' ? (
+                                <span className="asas-badge inside">تصريح دائم</span>
+                              ) : (
+                                <span className="num" dir="ltr">{date(p.permit_date)}</span>
+                              )}
+                            </td>
+                            <td className="num" dir="ltr">
+                              {p.from_time || p.to_time ? `${p.from_time || '—'} → ${p.to_time || '—'}` : 'طوال اليوم'}
+                            </td>
+                            <td style={{ whiteSpace: 'normal', minWidth: 160 }}>{p.reason}</td>
+                            <td>
+                              <span className="asas-badge">{p.source === 'admin' ? 'منح إداري' : 'طلب موظف'}</span>
+                            </td>
+                            <td>
+                              <span className={`asas-badge ${p.status === 'approved' ? 'inside' : (p.status === 'rejected' || p.status === 'revoked') ? 'outside' : 'urgent'}`}>
+                                {p.status === 'approved' ? 'معتمد' : p.status === 'rejected' ? 'مرفوض' : p.status === 'revoked' ? 'ملغي' : 'قيد المراجعة'}
+                              </span>
+                            </td>
+                            <td>
+                              {(can('leave.review') || can('employees.write')) && (
+                                <div className="asas-actions">
+                                  {p.status === 'pending' && (
+                                    <>
+                                      <button
+                                        className="asas-btn sm ok"
+                                        onClick={async () => {
+                                          await api(`/exit-permits/${p.id}`, 'PATCH', { status: 'approved', admin_note: 'موافقة على تصريح الخروج' });
+                                          load(true);
+                                        }}
+                                      >
+                                        اعتماد
+                                      </button>
+                                      <button
+                                        className="asas-btn sm bad"
+                                        onClick={async () => {
+                                          await api(`/exit-permits/${p.id}`, 'PATCH', { status: 'rejected', admin_note: 'تم رفض طلب تصريح الخروج' });
+                                          load(true);
+                                        }}
+                                      >
+                                        رفض
+                                      </button>
+                                    </>
+                                  )}
+                                  {p.status === 'approved' && (
+                                    <button
+                                      className="asas-btn sm bad"
+                                      onClick={async () => {
+                                        await api(`/exit-permits/${p.id}`, 'PATCH', { status: 'revoked', admin_note: 'تم سحب تصريح الخروج من قِبل الإدارة' });
+                                        load(true);
+                                      }}
+                                    >
+                                      سحب التصريح
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!rows.length && !busy && <Empty>لا توجد تصاريح خروج مسجلة حالياً.</Empty>}
+                  </div>
+
+                  <div className="asas-leave-cards-view">
+                    {rows.map(p => (
+                      <Glass key={p.id} className="asas-leave-card">
+                        <div className="asas-leave-card-head">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                            <UserAvatar user={{ name: p.name }} size="sm" />
+                            <div style={{ minWidth: 0 }}>
+                              <strong style={{ fontSize: 14.5, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {p.name}
+                              </strong>
+                              <div style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+                                {p.permit_date === 'permanent' ? 'تصريح دائم' : <span className="num" dir="ltr">{date(p.permit_date)}</span>}
+                                {(p.from_time || p.to_time) && <span className="num" dir="ltr"> ({p.from_time || '—'} → {p.to_time || '—'})</span>}
+                              </div>
+                            </div>
+                          </div>
+                          <span className={`asas-badge ${p.status === 'approved' ? 'inside' : (p.status === 'rejected' || p.status === 'revoked') ? 'outside' : 'urgent'}`}>
+                            {p.status === 'approved' ? 'معتمد' : p.status === 'rejected' ? 'مرفوض' : p.status === 'revoked' ? 'ملغي' : 'قيد المراجعة'}
+                          </span>
+                        </div>
+                        <div className="asas-leave-card-body">
+                          <span style={{ fontSize: 11, color: 'var(--text-3)', display: 'block', marginBottom: 2 }}>سبب التصريح:</span>
+                          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--text)' }}>{p.reason}</p>
+                        </div>
+                        {(can('leave.review') || can('employees.write')) && (
+                          <div className="asas-leave-card-actions">
+                            {p.status === 'pending' && (
+                              <>
+                                <button
+                                  className="asas-btn sm ok"
+                                  style={{ flex: 1, justifyContent: 'center' }}
+                                  onClick={async () => {
+                                    await api(`/exit-permits/${p.id}`, 'PATCH', { status: 'approved', admin_note: 'موافقة على تصريح الخروج' });
+                                    load(true);
+                                  }}
+                                >
+                                  اعتماد
+                                </button>
+                                <button
+                                  className="asas-btn sm bad"
+                                  style={{ flex: 1, justifyContent: 'center' }}
+                                  onClick={async () => {
+                                    await api(`/exit-permits/${p.id}`, 'PATCH', { status: 'rejected', admin_note: 'تم رفض طلب تصريح الخروج' });
+                                    load(true);
+                                  }}
+                                >
+                                  رفض
+                                </button>
+                              </>
+                            )}
+                            {p.status === 'approved' && (
+                              <button
+                                className="asas-btn sm bad"
+                                style={{ flex: 1, justifyContent: 'center' }}
+                                onClick={async () => {
+                                  await api(`/exit-permits/${p.id}`, 'PATCH', { status: 'revoked', admin_note: 'تم سحب تصريح الخروج' });
+                                  load(true);
+                                }}
+                              >
+                                سحب التصريح
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </Glass>
+                    ))}
+                    {!rows.length && !busy && <Empty>لا توجد تصاريح خروج مسجلة حالياً.</Empty>}
+                  </div>
+                </div>
+              </Card>
+            </div>
+          )}
+
           {/* AUDIT LOG TAB */}
           {tab === 'audit' && (
             <Card title="سجل العمليات والرقابة السيادية" icon="shieldCheck">
@@ -7628,6 +7929,11 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState('');
   const [leave, setLeave] = useState({ from_date: today(), to_date: today(), reason: '' });
+  const [exitPermits, setExitPermits] = useState([]);
+  const [activeExitPermit, setActiveExitPermit] = useState(null);
+  const [loadingExitPermits, setLoadingExitPermits] = useState(false);
+  const [exitPermitForm, setExitPermitForm] = useState({ permit_date: today(), from_time: '', to_time: '', reason: '' });
+  const lastGpsOffReportRef = useRef(0);
   const [cameraModal, setCameraModal] = useState(false);
   const [autoCheckIn, setAutoCheckIn] = useState(() => {
     if (typeof localStorage !== 'undefined') {
@@ -7740,6 +8046,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
           try { localStorage.setItem('asas_account', JSON.stringify(res.account)); } catch (_) {}
         }
         if (res?.branch) branchCoordsRef.current = res.branch;
+        if (res?.active_exit_permit !== undefined) setActiveExitPermit(res.active_exit_permit);
         setError('');
       })
       .catch(e => {
@@ -7760,9 +8067,27 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
     }
   }, []);
 
+  const loadExitPermits = useCallback(async () => {
+    setLoadingExitPermits(true);
+    try {
+      const res = await api('/exit-permits');
+      if (res && Array.isArray(res.permits)) {
+        setExitPermits(res.permits);
+        setActiveExitPermit(res.active_permit || null);
+      } else if (Array.isArray(res)) {
+        setExitPermits(res);
+      }
+    } catch (err) {
+      console.error('Failed to load exit permits:', err);
+    } finally {
+      setLoadingExitPermits(false);
+    }
+  }, []);
+
   useEffect(() => {
     load();
     loadLeaves();
+    loadExitPermits();
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const search = new URLSearchParams(window.location.search);
     const foundToken = hash.get('qr') || search.get('qr') || search.get('token') || '';
@@ -8309,9 +8634,32 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
     navigator.geolocation.getCurrentPosition(onPos, onFallback, { enableHighAccuracy: true, timeout: 5000, maximumAge: 2000 });
   }, [sendLocationFix, isRemote]);
 
+  const reportGpsOff = useCallback(async (reasonCode) => {
+    if (isRemote || !isInsideRef.current) return;
+    const nowMs = Date.now();
+    if (nowMs - lastGpsOffReportRef.current < 20000) return;
+    lastGpsOffReportRef.current = nowMs;
+    try {
+      const res = await api('/attendance/gps-off', 'POST', { reason: reasonCode });
+      if (res?.auto_exit) {
+        playChime('exit');
+        if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 400]);
+        const msg = res.message || 'تم تسجيل خروجك تلقائياً بسبب إيقاف خدمة الموقع (GPS) بدون تصريح خروج.';
+        sendSystemNotification('تم تسجيل الخروج التلقائي', msg);
+        setError(msg);
+        if (loadRef.current) loadRef.current(true);
+      } else if (res?.permitted) {
+        setMessage(res.message || 'خدمة الموقع متوقفة — لديك تصريح خروج معتمد.');
+      }
+    } catch (_) {}
+  }, [isRemote]);
+
   useEffect(() => {
     if (isRemote) return;
-    if (typeof window === 'undefined' || !navigator.geolocation) return;
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      if (isInsideRef.current) reportGpsOff('geolocation_unsupported');
+      return;
+    }
 
     let isCancelled = false;
     const onPos = (pos) => {
@@ -8323,9 +8671,20 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
     // 1. Initial quick fix with immediate cached fallback
     navigator.geolocation.getCurrentPosition(
       onPos,
-      () => {
+      (firstErr) => {
         if (!isCancelled) {
-          navigator.geolocation.getCurrentPosition(onPos, () => {}, { enableHighAccuracy: false, timeout: 6000, maximumAge: 15000 });
+          if (firstErr?.code === 1 || firstErr?.code === 2) {
+            reportGpsOff(firstErr.code === 1 ? 'permission_denied' : 'position_unavailable');
+          }
+          navigator.geolocation.getCurrentPosition(
+            onPos,
+            (fallbackErr) => {
+              if (!isCancelled && (fallbackErr?.code === 1 || fallbackErr?.code === 2)) {
+                reportGpsOff(fallbackErr.code === 1 ? 'permission_denied' : 'position_unavailable');
+              }
+            },
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 15000 }
+          );
         }
       },
       { enableHighAccuracy: true, timeout: 5000, maximumAge: 5000 }
@@ -8335,9 +8694,22 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
     let watchId = navigator.geolocation.watchPosition(
       onPos,
       (err) => {
-        if (!isCancelled && err?.code === 3) {
+        if (isCancelled) return;
+        if (err?.code === 1 || err?.code === 2) {
+          reportGpsOff(err.code === 1 ? 'permission_denied' : 'position_unavailable');
+          return;
+        }
+        if (err?.code === 3) {
           navigator.geolocation.clearWatch(watchId);
-          watchId = navigator.geolocation.watchPosition(onPos, () => {}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 5000 });
+          watchId = navigator.geolocation.watchPosition(
+            onPos,
+            (err2) => {
+              if (!isCancelled && (err2?.code === 1 || err2?.code === 2)) {
+                reportGpsOff(err2.code === 1 ? 'permission_denied' : 'position_unavailable');
+              }
+            },
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 5000 }
+          );
         }
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 3000 }
@@ -8471,6 +8843,16 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                   <Icon name="bell" style={{ width: 12, height: 12 }} />
                   {notifPermission === 'granted' ? 'التذكير الدوري مفعّل (كل ساعتين)' : 'تفعيل الإشعارات والتذكير'}
                 </span>
+                {activeExitPermit && (
+                  <span
+                    className="sm-badge sm-badge--teal"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    title={`تصريح خروج معتمد: ${activeExitPermit.reason || 'إعفاء GPS'}`}
+                  >
+                    <Icon name="shieldCheck" style={{ width: 12, height: 12 }} />
+                    {activeExitPermit.permit_date === 'permanent' ? 'تصريح خروج دائم ساري' : 'تصريح خروج ساري لليوم'}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -8930,6 +9312,166 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                 </div>
               </div>
             )}
+          </Card>
+
+          <Card>
+            <div className="asas-card-head">
+              <div>
+                <h2 className="asas-card-title">تصاريح الخروج (إعفاء إيقاف GPS)</h2>
+                <p className="asas-card-sub">
+                  {activeExitPermit
+                    ? `لديك تصريح خروج معتمد (${activeExitPermit.permit_date === 'permanent' ? 'دائم' : date(activeExitPermit.permit_date)}) — لن يتم تسجيل خروجك تلقائياً عند إيقاف GPS.`
+                    : 'عند إيقاف خدمة الموقع (GPS) أثناء الدوام يتم تسجيل خروجك تلقائياً ما لم يكن لديك تصريح خروج معتمد من الإدارة.'}
+                </p>
+              </div>
+              <button className="asas-btn sm" onClick={loadExitPermits} disabled={loadingExitPermits}>
+                <Icon name="refresh" />
+                <span>تحديث</span>
+              </button>
+            </div>
+            <div className="asas-card-body">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  setError('');
+                  setMessage('');
+                  try {
+                    await api('/exit-permits', 'POST', {
+                      permit_date: exitPermitForm.permit_date || today(),
+                      from_time: exitPermitForm.from_time || '',
+                      to_time: exitPermitForm.to_time || '',
+                      reason: exitPermitForm.reason?.trim() || 'طلب تصريح خروج'
+                    });
+                    setMessage('تم إرسال طلب تصريح الخروج للإدارة بنجاح.');
+                    setExitPermitForm({ permit_date: today(), from_time: '', to_time: '', reason: '' });
+                    await loadExitPermits();
+                  } catch (err) {
+                    setError(err.message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, alignItems: 'end', marginBottom: 16 }}
+              >
+                <Field label="تاريخ التصريح">
+                  <input
+                    type="date"
+                    className="asas-input num"
+                    dir="ltr"
+                    value={exitPermitForm.permit_date}
+                    onChange={e => setExitPermitForm(p => ({ ...p, permit_date: e.target.value }))}
+                    required
+                  />
+                </Field>
+                <Field label="من الساعة (اختياري)">
+                  <input
+                    type="time"
+                    className="asas-input num"
+                    dir="ltr"
+                    value={exitPermitForm.from_time}
+                    onChange={e => setExitPermitForm(p => ({ ...p, from_time: e.target.value }))}
+                  />
+                </Field>
+                <Field label="إلى الساعة (اختياري)">
+                  <input
+                    type="time"
+                    className="asas-input num"
+                    dir="ltr"
+                    value={exitPermitForm.to_time}
+                    onChange={e => setExitPermitForm(p => ({ ...p, to_time: e.target.value }))}
+                  />
+                </Field>
+                <Field label="سبب تصريح الخروج">
+                  <input
+                    type="text"
+                    className="asas-input"
+                    placeholder="مثال: مهمة عمل خارجية / ظرف طارئ"
+                    value={exitPermitForm.reason}
+                    onChange={e => setExitPermitForm(p => ({ ...p, reason: e.target.value }))}
+                    required
+                  />
+                </Field>
+                <div>
+                  <Button type="submit" variant="primary" icon="shieldCheck" disabled={busy} style={{ width: '100%' }}>
+                    إرسال طلب تصريح خروج
+                  </Button>
+                </div>
+              </form>
+
+              {exitPermits.length === 0 && !loadingExitPermits ? (
+                <Empty>لا توجد تصاريح خروج مسجلة حتى الآن.</Empty>
+              ) : (
+                <div>
+                  <div className="asas-table-wrap asas-leave-table-view">
+                    <table className="asas-table">
+                      <thead>
+                        <tr>
+                          <th>التاريخ / النوع</th>
+                          <th>الوقت</th>
+                          <th>السبب</th>
+                          <th>الحالة</th>
+                          <th>ملاحظة الإدارة</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {exitPermits.map(p => (
+                          <tr key={p.id}>
+                            <td>
+                              {p.permit_date === 'permanent' ? (
+                                <span className="asas-badge inside">تصريح دائم</span>
+                              ) : (
+                                <strong className="num" dir="ltr">{date(p.permit_date)}</strong>
+                              )}
+                            </td>
+                            <td className="num" dir="ltr">
+                              {p.from_time || p.to_time ? `${p.from_time || '—'} → ${p.to_time || '—'}` : 'طوال اليوم'}
+                            </td>
+                            <td style={{ whiteSpace: 'normal', minWidth: 140 }}>{p.reason}</td>
+                            <td>
+                              <span className={`asas-badge ${p.status === 'approved' ? 'inside' : (p.status === 'rejected' || p.status === 'revoked') ? 'outside' : 'urgent'}`}>
+                                {p.status === 'approved' ? 'معتمد' : p.status === 'rejected' ? 'مرفوض' : p.status === 'revoked' ? 'ملغي' : 'قيد المراجعة'}
+                              </span>
+                            </td>
+                            <td style={{ whiteSpace: 'normal', fontSize: 12.5, color: p.admin_note ? 'var(--text)' : 'var(--text-3)' }}>
+                              {p.admin_note || (p.source === 'admin' ? 'منح إداري مباشر' : 'بانتظار المراجعة')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="asas-leave-cards-view">
+                    {exitPermits.map(p => (
+                      <Glass key={p.id} className="asas-leave-card">
+                        <div className="asas-leave-card-head">
+                          <div>
+                            <strong className="num" dir="ltr" style={{ fontSize: 13.5 }}>
+                              {p.permit_date === 'permanent' ? 'تصريح دائم' : date(p.permit_date)}
+                            </strong>
+                            {(p.from_time || p.to_time) && (
+                              <span className="num" dir="ltr" style={{ fontSize: 12, color: 'var(--text-3)', marginInlineStart: 6 }}>
+                                ({p.from_time || '—'} → {p.to_time || '—'})
+                              </span>
+                            )}
+                          </div>
+                          <span className={`asas-badge ${p.status === 'approved' ? 'inside' : (p.status === 'rejected' || p.status === 'revoked') ? 'outside' : 'urgent'}`}>
+                            {p.status === 'approved' ? 'معتمد' : p.status === 'rejected' ? 'مرفوض' : p.status === 'revoked' ? 'ملغي' : 'قيد المراجعة'}
+                          </span>
+                        </div>
+                        <div className="asas-leave-card-body">
+                          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--text)' }}>{p.reason}</p>
+                          {p.admin_note && (
+                            <div style={{ marginTop: 4, fontSize: 12, color: 'var(--text-3)' }}>ملاحظة الإدارة: {p.admin_note}</div>
+                          )}
+                        </div>
+                      </Glass>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </Card>
         </>
       )}

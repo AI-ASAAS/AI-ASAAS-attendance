@@ -958,6 +958,8 @@ function resolveRecordStatus(r){
  const rawReason = String(r.exit_reason || '');
  if(rawReason.includes('عن بعد')){
   exit_reason_label = 'انصراف دوام عن بعد';
+ } else if(rawReason.includes('إيقاف خدمة الموقع') || rawReason === 'gps_off'){
+  exit_reason_label = 'إيقاف خدمة الموقع (GPS) بدون تصريح خروج';
  } else if(rawReason.includes('مغادرة') || rawReason === 'geofence'){
   exit_reason_label = 'مغادرة نطاق الموقع تلقائياً (GPS)';
  } else if(rawReason.includes('مجدولة') || rawReason === 'scheduled'){
@@ -971,6 +973,18 @@ function resolveRecordStatus(r){
  }
 
  return { status_key, status_label, exit_reason_label };
+}
+async function hasActiveExitPermit(client, employeeId, now = new Date()) {
+ const todayAden = policy.localDay(now);
+ const res = await client.query(
+  `SELECT * FROM exit_permits
+   WHERE employee_id = $1
+     AND status = 'approved'
+     AND (permit_date = $2 OR permit_date = 'permanent')
+   ORDER BY id DESC LIMIT 1`,
+  [employeeId, todayAden]
+ );
+ return res.rows[0] || null;
 }
 app.get('/api/attendance/active-qr',employee,wrap(async(req,res)=>{
  const branchId=Number(req.query.branch||req.user.branch_id||1);
@@ -1326,7 +1340,85 @@ app.get('/api/attendance/me',employee,wrap(async(req,res)=>{
    }
  }
 
- respond(res,{records:enhancedRecords,shift,branch,account:safeAccount(req.user),automatic_status,duty_reminder_alert:dutyReminderAlert});
+ const activeExitPermit = await hasActiveExitPermit(db, req.user.id);
+ respond(res,{records:enhancedRecords,shift,branch,account:safeAccount(req.user),automatic_status,duty_reminder_alert:dutyReminderAlert,active_exit_permit:activeExitPermit});
+}));
+
+// Auto-checkout when GPS is turned off unless employee has an admin-approved exit permit
+app.post('/api/attendance/gps-off', employee, wrap(async (req, res) => {
+ const now = new Date();
+ const reasonCode = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 80) : 'gps_off';
+ if (req.user.is_remote) {
+  return respond(res, { permitted: true, is_remote: true, state: 'inside', message: 'دوام عن بعد نشط' });
+ }
+ const result = await db.transaction(async c => {
+  const permit = await hasActiveExitPermit(c, req.user.id, now);
+  if (permit) {
+   return {
+    permitted: true,
+    auto_exit: false,
+    permit,
+    state: 'inside',
+    message: 'تم رصد إيقاف الـ GPS، ولكن لديك تصريح خروج معتمد من الإدارة.'
+   };
+  }
+
+  let record = (await c.query(
+   "SELECT r.*, s.start_time, s.end_time, s.grace_minutes FROM duty_records r LEFT JOIN shifts s ON s.id=r.shift_id WHERE r.employee_id=$1 AND r.state='inside' ORDER BY r.shift_start DESC LIMIT 1",
+   [req.user.id]
+  )).rows[0];
+
+  if (!record) {
+   return {
+    permitted: false,
+    auto_exit: false,
+    already_outside: true,
+    action: 'exit',
+    message: 'لا يوجد حضور مفتوح حالياً.'
+   };
+  }
+
+  const branch = (await c.query('SELECT * FROM branches WHERE id=$1', [record.branch_id || req.user.branch_id || 1])).rows[0] || { id: 1, name: 'الفرع الرئيسي' };
+  const exitReason = 'إيقاف خدمة الموقع (GPS) بدون تصريح خروج';
+  record = (await c.query(
+   "UPDATE duty_records SET state='outside', last_out=$1, away_started=$1, exit_reason=$2, exit_candidate=NULL, last_seen=$1, gps_state='gps_off' WHERE id=$3 RETURNING *",
+   [now, exitReason, record.id]
+  )).rows[0];
+
+  await c.query(
+   "INSERT INTO attendance_events(record_id, employee_id, kind, details) VALUES($1, $2, 'gps_off_exit', $3)",
+   [record.id, req.user.id, JSON.stringify({ reason_code: reasonCode, exit_reason: exitReason, triggered_at: now.toISOString() })]
+  );
+
+  if (req.user.email) {
+   const timeStr = now.toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Aden' });
+   notifications.notifyCheckOut(req.user, branch.name, timeStr, countedMinutes(record)).catch(() => {});
+  }
+
+  webpushService.sendPushToAccount(db, req.user.id, {
+   title: 'تم تسجيل خروجك التلقائي · أساس',
+   body: 'تم تسجيل انصرافك تلقائياً بسبب إيقاف خدمة الموقع (GPS) دون تصريح خروج معتمد.',
+   fullBody: 'تم رصد إيقاف خدمة الموقع (GPS) أثناء الدوام دون وجود تصريح خروج معتمد من الإدارة، ولذلك تم تسجيل انصرافك تلقائياً.',
+   type: 'gps_off_exit',
+   priority: 'urgent',
+   senderName: 'نظام الحضور التلقائي',
+   createdAt: now.toISOString(),
+   tag: `gps-off-exit-${record.id}`,
+   url: '/asas'
+  }).catch(() => {});
+
+  const resolved = resolveRecordStatus(record);
+  return {
+   permitted: false,
+   auto_exit: true,
+   action: 'exit',
+   record: { ...record, ...resolved },
+   status_label: resolved.status_label,
+   exit_reason_label: resolved.exit_reason_label,
+   message: 'تم تسجيل خروجك تلقائياً بسبب إيقاف خدمة الموقع (GPS) دون تصريح خروج معتمد من الإدارة.'
+  };
+ });
+ respond(res, result);
 }));
 // Offline evidence is never promoted directly to approved attendance.
 app.post('/api/attendance/offline',employee,wrap(async(req,res)=>{
@@ -2031,6 +2123,125 @@ app.patch('/api/leave/:id',admin,allow('leave.review'),wrap(async(req,res)=>{
   notifications.notifyLeaveUpdate({name:row.name,email:row.email},{...row,comment},b.status).catch(err=>console.error('[Notification Error] Leave update email failed:',err.message));
   return {updated:true};
  }));
+}));
+
+// ─── Exit Permits (تصريح خروج / إعفاء إيقاف الـ GPS) ─────────────────────────
+app.get('/api/exit-permits', wrap(async (req, res) => {
+ const isEmployee = req.user.role === 'employee';
+ const broad = ['super_admin', 'hr_admin'].includes(req.user.role);
+ const rows = (await db.query(
+  `SELECT ep.*, a.name, a.identifier, a.branch_id, b.name AS branch_name, rev.name AS reviewer_name
+   FROM exit_permits ep
+   JOIN accounts a ON a.id = ep.employee_id
+   LEFT JOIN branches b ON b.id = a.branch_id
+   LEFT JOIN accounts rev ON rev.id = ep.reviewed_by
+   WHERE ($1 = 1 AND ep.employee_id = $2)
+      OR ($1 = 0 AND ($3 = 1 OR a.branch_id = $4))
+   ORDER BY CASE WHEN ep.status = 'pending' THEN 0 ELSE 1 END, ep.id DESC
+   LIMIT 200`,
+  [isEmployee, req.user.id, broad, req.user.branch_id]
+ )).rows;
+ if (isEmployee) {
+  const active = await hasActiveExitPermit(db, req.user.id);
+  return respond(res, { permits: rows, active_permit: active });
+ }
+ respond(res, rows);
+}));
+
+app.post('/api/exit-permits', wrap(async (req, res) => {
+ const b = req.body || {};
+ const reason = string(b.reason || 'تصريح خروج', 500);
+ const todayAden = policy.localDay(new Date());
+ const isAdminUser = req.user.role !== 'employee';
+ const rawDate = typeof b.permit_date === 'string' ? b.permit_date.trim() : todayAden;
+ const permitDate = (isAdminUser && rawDate === 'permanent') ? 'permanent' : (/^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayAden);
+ const fromTime = typeof b.from_time === 'string' ? b.from_time.trim().slice(0, 10) : '';
+ const toTime = typeof b.to_time === 'string' ? b.to_time.trim().slice(0, 10) : '';
+
+ if (isAdminUser && b.employee_id) {
+  if (!permission(req.user, 'leave.review') && !permission(req.user, 'employees.write')) {
+   error('FORBIDDEN', 'لا تملك صلاحية منح تصريح خروج', 403);
+  }
+  const targetId = id(b.employee_id);
+  const emp = (await db.query('SELECT id, name, branch_id FROM accounts WHERE id=$1 AND active=TRUE', [targetId])).rows[0];
+  if (!emp) error('NOT_FOUND', 'الموظف غير موجود', 404);
+  scope(req.user, emp.branch_id);
+  const adminNote = typeof b.admin_note === 'string' ? b.admin_note.trim().slice(0, 400) : '';
+  const created = await db.transaction(async c => {
+   const inserted = (await c.query(
+    `INSERT INTO exit_permits(employee_id, reason, permit_date, from_time, to_time, status, source, reviewed_by, admin_note)
+     VALUES($1, $2, $3, $4, $5, 'approved', 'admin', $6, $7) RETURNING *`,
+    [targetId, reason, permitDate, fromTime, toTime, req.user.id, adminNote]
+   )).rows[0];
+   await audit(c, req.user, 'exit_permit.grant', inserted.id, reason, { employee_id: targetId, permit_date: permitDate });
+   return inserted;
+  });
+  webpushService.sendPushToAccount(db, targetId, {
+   title: 'تم منحك تصريح خروج معتمد ✅',
+   body: permitDate === 'permanent' ? `تم منحك تصريح خروج دائم (${reason})` : `تم منحك تصريح خروج لليوم (${reason})`,
+   fullBody: `تم اعتماد تصريح خروج لك من قِبل ${req.user.name}. السبب: ${reason}`,
+   type: 'exit_permit',
+   priority: 'important',
+   senderName: req.user.name || 'الإدارة',
+   url: '/asas'
+  }).catch(() => {});
+  return respond(res, created);
+ }
+
+ // Employee request
+ const created = await db.transaction(async c => {
+  const existingPending = (await c.query(
+   "SELECT id FROM exit_permits WHERE employee_id=$1 AND permit_date=$2 AND status IN ('pending','approved') LIMIT 1",
+   [req.user.id, permitDate]
+  )).rows[0];
+  if (existingPending) error('CONFLICT', 'لديك تصريح خروج معلق أو معتمد لنفس اليوم بالفعل', 409);
+  return (await c.query(
+   `INSERT INTO exit_permits(employee_id, reason, permit_date, from_time, to_time, status, source)
+    VALUES($1, $2, $3, $4, $5, 'pending', 'employee') RETURNING *`,
+   [req.user.id, reason, permitDate, fromTime, toTime]
+  )).rows[0];
+ });
+ respond(res, created);
+}));
+
+app.patch('/api/exit-permits/:id', admin, wrap(async (req, res) => {
+ if (!permission(req.user, 'leave.review') && !permission(req.user, 'employees.write')) {
+  error('FORBIDDEN', 'لا تملك صلاحية مراجعة تصاريح الخروج', 403);
+ }
+ const b = req.body || {};
+ if (!['approved', 'rejected', 'revoked'].includes(b.status)) error('VALIDATION', 'حالة التصريح غير صالحة');
+ const adminNote = typeof b.admin_note === 'string' ? b.admin_note.trim().slice(0, 400) : '';
+ const result = await db.transaction(async c => {
+  const row = (await c.query(
+   'SELECT ep.*, a.name, a.branch_id FROM exit_permits ep JOIN accounts a ON a.id = ep.employee_id WHERE ep.id = $1',
+   [id(req.params.id)]
+  )).rows[0];
+  if (!row) error('NOT_FOUND', 'تصريح الخروج غير موجود', 404);
+  scope(req.user, row.branch_id);
+  const updated = (await c.query(
+   `UPDATE exit_permits
+    SET status = $1, admin_note = $2, reviewed_by = $3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE id = $4 RETURNING *`,
+   [b.status, adminNote, req.user.id, row.id]
+  )).rows[0];
+  await audit(c, req.user, `exit_permit.${b.status}`, row.id, adminNote || row.reason, { employee_id: row.employee_id });
+  return { updated, empName: row.name };
+ });
+ const msgMap = {
+  approved: 'تمت الموافقة على تصريح الخروج الخاص بك ✅',
+  rejected: 'تم رفض طلب تصريح الخروج',
+  revoked: 'تم إلغاء تصريح الخروج الخاص بك من قِبل الإدارة'
+ };
+ webpushService.sendPushToAccount(db, result.updated.employee_id, {
+  title: 'تحديث تصريح الخروج · أساس',
+  body: msgMap[b.status],
+  fullBody: `${msgMap[b.status]}${adminNote ? ` — ملاحظة: ${adminNote}` : ''}`,
+  type: 'exit_permit',
+  priority: 'important',
+  senderName: req.user.name || 'الإدارة',
+  url: '/asas'
+ }).catch(() => {});
+ respond(res, result.updated);
 }));
 app.get('/api/admin/assistant/policies/:id',admin,allow('employees.read'),wrap(async(req,res)=>{
  const targetId=id(req.params.id);

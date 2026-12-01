@@ -75,7 +75,25 @@ public class LocationService extends Service implements LocationListener {
   }
   store.put("offline",remaining.toString());
  }
- @Override public void onProviderDisabled(String provider){status("الموقع غير متاح؛ لا يمكن تأكيد المغادرة");}
+ @Override public void onProviderDisabled(String provider){
+  boolean gpsOn = manager != null && manager.isProviderEnabled(LocationManager.GPS_PROVIDER);
+  boolean netOn = manager != null && manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+  if (gpsOn || netOn) return;
+  status("تم إيقاف خدمة الموقع؛ جاري التحقق من تصريح الخروج...");
+  worker.execute(() -> {
+   try {
+    JSONObject res = Api.call(store, "/api/attendance/gps-off", new JSONObject().put("reason", "provider_disabled"));
+    if (res != null && res.optBoolean("auto_exit", false)) {
+     status("تم تسجيل خروجك تلقائياً بسبب إيقاف خدمة الموقع (GPS)");
+     stopSelf();
+    } else if (res != null && res.optBoolean("permitted", false)) {
+     status("خدمة الموقع متوقفة — لديك تصريح خروج ساري");
+    }
+   } catch (Exception ignored) {
+    status("الموقع غير متاح؛ تعذر التحقق من تصريح الخروج");
+   }
+  });
+ }
  @Override public void onProviderEnabled(String provider){}
  @Override public void onStatusChanged(String provider,int status,Bundle extras){}
  @Override public void onDestroy(){if(manager!=null)manager.removeUpdates(this);worker.shutdown();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}

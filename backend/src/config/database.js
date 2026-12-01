@@ -113,6 +113,20 @@ function getInstance() {
       read_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       PRIMARY KEY (account_id, announcement_id)
     );
+    CREATE TABLE IF NOT EXISTS exit_permits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL DEFAULT '',
+      permit_date TEXT NOT NULL,
+      from_time TEXT DEFAULT '',
+      to_time TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      source TEXT NOT NULL DEFAULT 'employee',
+      reviewed_by INTEGER REFERENCES accounts(id),
+      admin_note TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
   `);
 
   // Ensure network attendance columns exist on branches table
