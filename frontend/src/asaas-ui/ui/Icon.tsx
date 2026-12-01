@@ -721,6 +721,20 @@ const paths = {
       <path d="m3 8 9 5 9-5M12 13v8" />
     </>
   ),
+  unlock: (
+    <>
+      <rect x="4" y="11" width="16" height="10" rx="2.5" />
+      <path d="M7.5 11V7.5a4.5 4.5 0 0 1 8.5-2" />
+    </>
+  ),
+  qrCode: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.2" />
+      <rect x="14" y="3" width="7" height="7" rx="1.2" />
+      <rect x="3" y="14" width="7" height="7" rx="1.2" />
+      <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof paths;

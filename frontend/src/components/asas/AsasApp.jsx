@@ -5495,7 +5495,7 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
                           setBusy(false);
                         }
                       }}
-                      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, alignItems: 'end' }}
+                      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 12, alignItems: 'end' }}
                     >
                       <Field label="الموظف">
                         <select
@@ -5591,7 +5591,7 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
                     </Button>
                   </div>
                 </div>
-                <div className="asas-card-body">
+                <div className="asas-card-body asas-leave-container">
                   <div className="asas-table-wrap asas-leave-table-view">
                     <table className="asas-table">
                       <thead>
@@ -8674,8 +8674,6 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
         sendSystemNotification('تم تسجيل الخروج التلقائي', msg);
         setError(msg);
         if (loadRef.current) loadRef.current(true);
-      } else if (res?.permitted) {
-        setMessage(res.message || 'خدمة الموقع متوقفة — لديك تصريح خروج معتمد.');
       }
     } catch (_) {}
   }, [isRemote]);
@@ -9040,46 +9038,6 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
 
       {/* SUBPAGE 1: Attendance & Duty Status */}
       {empPage === 'duty' && (
-        <>
-          {!isRemote && (
-            <Glass
-              style={{
-                marginBottom: 14,
-                padding: '12px 16px',
-                borderRadius: 14,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-                border: activeExitPermit ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--hairline)'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 200, flex: 1 }}>
-                <Icon name="shieldCheck" style={{ width: 20, height: 20, color: activeExitPermit ? 'var(--paid)' : 'var(--accent)', flexShrink: 0 }} />
-                <div>
-                  <strong style={{ fontSize: 13.5, display: 'block', color: 'var(--text)' }}>
-                    {activeExitPermit
-                      ? `تصريح خروج معتمد ساري (${activeExitPermit.permit_date === 'permanent' ? 'دائم' : date(activeExitPermit.permit_date)})`
-                      : 'فرض تفعيل GPS — تصريح الخروج'}
-                  </strong>
-                  <span style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
-                    {activeExitPermit
-                      ? `السبب: ${activeExitPermit.reason || 'مصرح له بالخروج'}`
-                      : 'في حال إيقاف خدمة الموقع (GPS) يتم تسجيل خروجك تلقائياً ما لم يكن لديك تصريح خروج معتمد.'}
-                  </span>
-                </div>
-              </div>
-              <Button
-                variant={activeExitPermit ? 'glass' : 'primary'}
-                size="sm"
-                icon="shieldCheck"
-                onClick={() => { setEmpPage('permits'); loadExitPermits(); }}
-              >
-                {activeExitPermit ? 'عرض التصاريح' : 'طلب تصريح خروج'}
-              </Button>
-            </Glass>
-          )}
           <Card title="حالة وتسجيل دوام اليوم" icon="clock">
           <div className="asas-duty-inner-content">
             {/* 1. Status Banner: Clean, single status line without redundant badges or double icons */}
@@ -9270,7 +9228,6 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
             )}
           </div>
         </Card>
-        </>
       )}
 
       {/* Camera Modal */}
@@ -9459,7 +9416,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                     setBusy(false);
                   }
                 }}
-                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, alignItems: 'end', marginBottom: 16 }}
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: 12, alignItems: 'end', marginBottom: 16 }}
               >
                 <Field label="تاريخ التصريح">
                   <input
@@ -9509,7 +9466,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
               {exitPermits.length === 0 && !loadingExitPermits ? (
                 <Empty>لا توجد تصاريح خروج مسجلة حتى الآن.</Empty>
               ) : (
-                <div>
+                <div className="asas-leave-container">
                   <div className="asas-table-wrap asas-leave-table-view">
                     <table className="asas-table">
                       <thead>
