@@ -5463,9 +5463,9 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
                 <Card>
                   <div className="asas-card-head">
                     <div>
-                      <h2 className="asas-card-title">منح تصريح خروج مباشر (إعفاء GPS)</h2>
+                      <h2 className="asas-card-title">منح تصريح خروج مباشر (مع فرض GPS)</h2>
                       <p className="asas-card-sub">
-                        الموظفون غير المصرح لهم يتم تسجيل خروجهم تلقائياً فور إيقاف خدمة الموقع (GPS). امنح تصريحاً يومياً أو دائماً للموظفين المصرح لهم بالخروج أو العمل الميداني.
+                        يتم فرض تفعيل خدمة الموقع (GPS)؛ في حال إيقافها يتم تسجيل خروج الموظف تلقائياً، باستثناء من لديهم تصريح خروج معتمد من الإدارة.
                       </p>
                     </div>
                   </div>
@@ -5520,7 +5520,7 @@ function AsasAppInner({ defaultAction = 'auto', isRemoteMode = false }) {
                           onChange={e => setPermitForm(p => ({ ...p, permit_date: e.target.value === 'permanent' ? 'permanent' : today() }))}
                         >
                           <option value="dated">تصريح ليوم محدد</option>
-                          <option value="permanent">تصريح دائم (إعفاء مستمر)</option>
+                          <option value="permanent">تصريح خروج دائم (مستمر)</option>
                         </select>
                       </Field>
 
@@ -8425,6 +8425,32 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
     }
   };
 
+  const handleAnswerInquiry = async (answerType, note) => {
+    setConfirmingPresence(true);
+    setError('');
+    try {
+      const res = await api('/attendance/heartbeat', 'POST', {
+        response: answerType,
+        note: note || '',
+        alert_id: dutyReminder?.alertId || null
+      });
+      if (dutyReminder?.alertId && typeof localStorage !== 'undefined') {
+        const curUser = data?.account || user;
+        localStorage.setItem(`asas_duty_reminder_alert_ack_${curUser.id}_${dutyReminder.alertId}`, String(Date.now()));
+      }
+      playChime('success');
+      setDutyReminder(null);
+      setMessage(res?.message || 'تم إرسال ردك بنجاح للإدارة');
+      setReminderConfirmedToast(true);
+      setTimeout(() => setReminderConfirmedToast(false), 6000);
+      load(true);
+    } catch (err) {
+      setError(err?.message || 'تعذر إرسال ردك، يرجى إعادة المحاولة');
+    } finally {
+      setConfirmingPresence(false);
+    }
+  };
+
   const handleSnoozeReminder = () => {
     if (dutyReminder && typeof localStorage !== 'undefined') {
       const curUser = data?.account || user;
@@ -8847,7 +8873,7 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
                   <span
                     className="sm-badge sm-badge--teal"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    title={`تصريح خروج معتمد: ${activeExitPermit.reason || 'إعفاء GPS'}`}
+                    title={`تصريح خروج معتمد: ${activeExitPermit.reason || 'مصرح له بالخروج'}`}
                   >
                     <Icon name="shieldCheck" style={{ width: 12, height: 12 }} />
                     {activeExitPermit.permit_date === 'permanent' ? 'تصريح خروج دائم ساري' : 'تصريح خروج ساري لليوم'}
@@ -9317,11 +9343,11 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
           <Card>
             <div className="asas-card-head">
               <div>
-                <h2 className="asas-card-title">تصاريح الخروج (إعفاء إيقاف GPS)</h2>
+                <h2 className="asas-card-title">تصاريح الخروج (فرض GPS أثناء الدوام)</h2>
                 <p className="asas-card-sub">
                   {activeExitPermit
                     ? `لديك تصريح خروج معتمد (${activeExitPermit.permit_date === 'permanent' ? 'دائم' : date(activeExitPermit.permit_date)}) — لن يتم تسجيل خروجك تلقائياً عند إيقاف GPS.`
-                    : 'عند إيقاف خدمة الموقع (GPS) أثناء الدوام يتم تسجيل خروجك تلقائياً ما لم يكن لديك تصريح خروج معتمد من الإدارة.'}
+                    : 'يتم فرض تفعيل خدمة الموقع (GPS) أثناء الدوام؛ في حال إيقاف GPS يتم تسجيل خروجك تلقائياً ما لم يكن لديك تصريح خروج معتمد من الإدارة.'}
                 </p>
               </div>
               <button className="asas-btn sm" onClick={loadExitPermits} disabled={loadingExitPermits}>
@@ -9643,22 +9669,28 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {/* Option 1: نعم سأداوم اليوم */}
                 <Glass style={{ padding: 14, borderRadius: 12, border: '1px solid rgba(34, 197, 94, 0.3)', background: 'rgba(34, 197, 94, 0.05)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <strong style={{ fontSize: 14, color: 'var(--paid)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                    <button
+                      type="button"
+                      className="asas-btn primary sm"
+                      style={{ width: '100%', justifyContent: 'center', minHeight: 42, fontSize: 13.5, fontWeight: 700 }}
+                      disabled={confirmingPresence}
+                      onClick={() => handleAnswerInquiry('will_attend', 'نعم، سأحضر وأباشر الدوام اليوم')}
+                    >
                       <Icon name="checkCircle" />
-                      نعم، سأحضر وأباشر الدوام اليوم
-                    </strong>
+                      <span>نعم، سأحضر وأباشر الدوام اليوم</span>
+                    </button>
                   </div>
-                  <span style={{ fontSize: 12, color: 'var(--text-2)', display: 'block', marginBottom: 10 }}>
-                    اختر وقت وصولك المتوقع لإشعار الإدارة فوراً:
+                  <span style={{ fontSize: 12, color: 'var(--text-2)', display: 'block', marginBottom: 8 }}>
+                    أو اختر وقت وصولك المتوقع لإشعار الإدارة فوراً:
                   </span>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
                     {['بالطريق الآن', 'خلال 15 دقيقة', 'خلال 30 دقيقة', 'سأتأخر قليلاً'].map(eta => (
                       <button
                         key={eta}
                         type="button"
                         className="asas-btn primary sm"
-                        style={{ fontSize: 12, padding: '5px 12px' }}
+                        style={{ fontSize: 12.5, minHeight: 38, justifyContent: 'center' }}
                         disabled={confirmingPresence}
                         onClick={() => handleAnswerInquiry('will_attend', eta)}
                       >
@@ -9670,22 +9702,28 @@ function Employee({ user, logout, announcements, unreadAnnouncementsCount = 0, o
 
                 {/* Option 2: لن أداوم اليوم / اعتذار */}
                 <Glass style={{ padding: 14, borderRadius: 12, border: '1px solid rgba(239, 68, 68, 0.25)', background: 'rgba(239, 68, 68, 0.04)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <strong style={{ fontSize: 14, color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                    <button
+                      type="button"
+                      className="asas-btn bad sm"
+                      style={{ width: '100%', justifyContent: 'center', minHeight: 42, fontSize: 13.5, fontWeight: 700 }}
+                      disabled={confirmingPresence}
+                      onClick={() => handleAnswerInquiry('cannot_attend', 'اعتذار — لن أتمكن من الدوام اليوم')}
+                    >
                       <Icon name="alert" />
-                      اعتذار — لن أتمكن من الدوام اليوم
-                    </strong>
+                      <span>اعتذار — لن أتمكن من الدوام اليوم</span>
+                    </button>
                   </div>
-                  <span style={{ fontSize: 12, color: 'var(--text-2)', display: 'block', marginBottom: 10 }}>
-                    يرجى تحديد سبب الغياب لإشعار الموارد البشرية:
+                  <span style={{ fontSize: 12, color: 'var(--text-2)', display: 'block', marginBottom: 8 }}>
+                    أو حدد سبب الغياب لإشعار الموارد البشرية:
                   </span>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
                     {['ظرف طارئ', 'عذر صحي / مرضي', 'استئذان رسمي', 'طلب إجازة'].map(reason => (
                       <button
                         key={reason}
                         type="button"
                         className="asas-btn sm"
-                        style={{ fontSize: 12, padding: '5px 12px', borderColor: 'rgba(239, 68, 68, 0.3)' }}
+                        style={{ fontSize: 12.5, minHeight: 38, justifyContent: 'center', borderColor: 'rgba(239, 68, 68, 0.3)' }}
                         disabled={confirmingPresence}
                         onClick={() => handleAnswerInquiry('cannot_attend', reason)}
                       >
