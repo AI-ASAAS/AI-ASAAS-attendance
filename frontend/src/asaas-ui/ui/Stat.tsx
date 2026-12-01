@@ -9,10 +9,14 @@ interface StatProps {
   amount: number;
   foot?: ReactNode;
   tone?: 'default' | 'negative';
+  /** Shown after the number. Defaults to the currency; pass null for a plain count. */
+  unit?: ReactNode;
+  /** A short change line (▲ 12%) that stays visible on phones, where `foot` is hidden. */
+  delta?: ReactNode;
 }
 
-/** Headline number tile (amount in rials). */
-export function Stat({ label, icon, amount, foot, tone = 'default' }: StatProps) {
+/** Headline number tile: an amount in the site currency, or a plain count with `unit={null}`. */
+export function Stat({ label, icon, amount, foot, tone = 'default', unit = CURRENCY, delta }: StatProps) {
   return (
     <Glass className="stat">
       <span className="stat__label">
@@ -23,8 +27,9 @@ export function Stat({ label, icon, amount, foot, tone = 'default' }: StatProps)
       </span>
       <span className="stat__value" style={tone === 'negative' ? { color: 'var(--unpaid)' } : undefined}>
         <span className="num">{formatNumber(amount)}</span>
-        <small>{CURRENCY}</small>
+        {unit != null && <small>{unit}</small>}
       </span>
+      {delta && <span className="stat__delta">{delta}</span>}
       {foot && <span className="stat__foot">{foot}</span>}
     </Glass>
   );

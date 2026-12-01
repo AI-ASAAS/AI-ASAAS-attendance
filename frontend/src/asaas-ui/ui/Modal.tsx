@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cx } from '../lib/cx';
 import { kitText } from '../lib/i18n';
+import { useScrollLock } from '../lib/useScrollLock';
 import { Button } from './Button';
 import { Glass } from './Glass';
 import { Swash } from './Typography';
@@ -71,15 +72,13 @@ export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
       }
     };
 
-    const previousOverflow = document.body.style.overflow;
     document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
       if (opener?.isConnected) opener.focus();
     };
   }, [dialogId, mounted]);
+  useScrollLock();
 
   if (!mounted) return null;
 

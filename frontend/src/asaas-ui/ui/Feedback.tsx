@@ -22,16 +22,6 @@ export function EmptyState({
   );
 }
 
-export function Skeleton({ height = 64, count = 1 }: { height?: number; count?: number }) {
-  return (
-    <div className="list" aria-busy="true" aria-label={kitText('loading')}>
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="skeleton" style={{ height }} />
-      ))}
-    </div>
-  );
-}
-
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
     <EmptyState icon="alert" title={kitText('loadError')}>

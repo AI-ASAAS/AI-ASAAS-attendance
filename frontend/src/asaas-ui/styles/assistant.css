@@ -398,6 +398,201 @@
 /* The paper plane points along the reading direction: drawn pointing right, flipped for Arabic. */
 :root:not([dir='ltr']) .composer__send svg { transform: scaleX(-1); }
 
+/* Photos: a small copy in the question's bubble, and a preview above the composer before sending. */
+.bubble__photo {
+  justify-self: start;
+  max-width: 160px;
+  max-height: 200px;
+  border-radius: 16px;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px var(--hairline), 0 8px 20px -14px rgba(0, 0, 0, 0.35);
+}
+
+.bubble__photo-note,
+.composer-photo__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.bubble__photo-note { justify-self: start; }
+.bubble__photo-note svg { width: 15px; height: 15px; }
+
+.composer-photo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 12px 8px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 18px;
+  background: var(--glass-inset);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.composer-photo img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.composer-photo__name { flex: 1; min-width: 0; }
+
+.composer-photo__error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px;
+  font-size: 12.5px;
+  color: var(--unpaid);
+}
+
+.composer-photo__error svg { width: 16px; height: 16px; flex: none; }
+
+.composer__attach { flex: none; color: var(--text-2); }
+
+/* Saved conversations. */
+.assistant-history { gap: 10px; }
+
+.assistant-history .typing { justify-self: start; }
+
+.assistant-history__head { display: flex; }
+
+.assistant-history__title {
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.assistant-history__empty {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.assistant-history__list {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+
+.assistant-history__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--glass-tint-strong);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.assistant-history__item[data-current] { box-shadow: inset 0 0 0 1.5px var(--accent-fill); }
+
+.assistant-history__open {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap, 44px);
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.assistant-history__open:hover,
+.assistant-history__open:focus-visible { background: var(--glass-inset); }
+
+.assistant-history__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.assistant-history__date { font-size: 11.5px; color: var(--text-3); }
+
+/* The alerts a manager should hear about first, in the empty chat's welcome. */
+.assistant-alerts {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  text-align: start;
+}
+
+.assistant-alerts__title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.assistant-alerts__list {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+
+.assistant-alerts__item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 16px;
+  background: var(--glass-tint-strong);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.assistant-alerts__ask {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap, 44px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: start;
+  cursor: pointer;
+}
+
+.assistant-alerts__ask:hover,
+.assistant-alerts__ask:focus-visible { background: var(--glass-inset); }
+
+.assistant-alerts__ask:disabled { cursor: default; }
+
+.assistant-alerts__open {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--text-3);
+}
+
+.assistant-alerts__open:hover,
+.assistant-alerts__open:focus-visible { color: var(--accent); background: var(--glass-inset); }
+
+.assistant-alerts__open svg { width: 16px; height: 16px; }
+
 /* Phones and tablets: a smaller launcher above the home indicator, and above the
    tab bar only when the page actually has one. */
 @media (max-width: 900px) {
@@ -431,3 +626,19 @@
 @keyframes assistant-sheet-in {
   from { opacity: 0; transform: translateY(24px); }
 }
+
+/* ───────── Markdown in the assistant's replies (assistant/Markdown.tsx) ───────── */
+.md { display: grid; gap: 8px; }
+.md p, .md ul, .md ol { margin: 0; }
+.md ul, .md ol { padding-inline-start: 18px; display: grid; gap: 4px; }
+.md code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.md-heading { margin: 4px 0 0; font-family: var(--font-display); font-size: 14.5px; color: var(--accent); }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }

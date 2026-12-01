@@ -3,6 +3,8 @@
 @import './base.css';
 @import './glass.css';
 @import './components.css';
+@import './skeleton.css';
+@import './icon-motion.css';
 @import './layout.css';
 @import './shell.css';
 @import './assistant.css';

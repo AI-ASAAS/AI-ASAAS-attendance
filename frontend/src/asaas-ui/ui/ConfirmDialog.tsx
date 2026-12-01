@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { kitText } from '../lib/i18n';
 import { Button } from './Button';
 import { FormError } from './Field';
+import type { IconName } from './Icon';
 import { Modal } from './Modal';
 
 interface ConfirmDialogProps {
@@ -12,25 +13,37 @@ interface ConfirmDialogProps {
   onClose: () => void;
   pending?: boolean;
   error?: unknown;
+  /** 'danger' (default) for deleting or cancelling; 'primary' for a step forward such as approving. */
+  tone?: 'danger' | 'primary';
+  icon?: IconName;
 }
 
 export function ConfirmDialog({
   title,
   children,
-  confirmLabel = kitText('delete'),
+  confirmLabel,
   onConfirm,
   onClose,
   pending,
   error,
+  tone = 'danger',
+  icon,
 }: ConfirmDialogProps) {
+  const danger = tone === 'danger';
   return (
     <Modal
       title={title}
       onClose={onClose}
       footer={
         <>
-          <Button variant="danger" icon="trash" onClick={onConfirm} disabled={pending}>
-            {pending ? kitText('deleting') : confirmLabel}
+          <Button
+            variant={danger ? 'danger' : 'primary'}
+            icon={icon ?? (danger ? 'trash' : 'check')}
+            onClick={onConfirm}
+            loading={pending}
+            loadingLabel={danger ? kitText('deleting') : undefined}
+          >
+            {confirmLabel ?? kitText('delete')}
           </Button>
           <Button variant="ghost" onClick={onClose}>
             {kitText('cancel')}

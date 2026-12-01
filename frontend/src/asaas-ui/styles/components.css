@@ -457,6 +457,11 @@ select.input option {
   color: var(--text-3);
 }
 
+.stat__delta {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
 /* ───────── Progress ───────── */
 .progress {
   height: 10px;
@@ -580,8 +585,11 @@ select.input option {
 
 .row__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
+
+.row__actions .btn { white-space: nowrap; }
 
 .kind-icon {
   display: grid;
@@ -665,6 +673,7 @@ select.input option {
   position: fixed;
   inset: 0;
   z-index: 50;
+  overscroll-behavior: contain;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -697,7 +706,26 @@ select.input option {
 .modal__body {
   padding: 14px 24px 8px;
   overflow-y: auto;
+  /* Shrinks to the dialog's height and scrolls inside it; reaching its end never scrolls the page behind. */
+  min-height: 0;
+  flex: 1 1 auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
+/* A visible gold scrollbar (Chrome, Edge, Safari); Firefox gets the thin standard one. */
+.modal__body::-webkit-scrollbar { width: 10px; }
+.modal__body::-webkit-scrollbar-track { margin-block: 6px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.modal__body::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-fill) 70%, transparent) padding-box;
+}
+.modal__body::-webkit-scrollbar-thumb:hover { background: var(--accent-fill) padding-box; }
+@supports not selector(::-webkit-scrollbar) {
+  .modal__body { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent-fill) 70%, transparent) transparent; }
+}
+.modal__header,
+.modal__footer { flex: none; }
 
 .modal__footer {
   display: flex;
@@ -874,3 +902,31 @@ select.input option {
   background: var(--accent-fill);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px -8px var(--accent-glow);
 }
+
+/* ───────── Button spinner (Button `loading`) ───────── */
+.btn__spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: btn-spin 0.7s linear infinite;
+  flex: none;
+}
+
+@keyframes btn-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ───────── Date, time and date-time fields (TextInput type="date|time|datetime-local") ─────────
+   The native input stays on top, transparent; the face underneath shows the value. */
+.date-input { position: relative; display: block; width: 100%; min-width: 0; }
+.date-input__native { position: absolute; inset: 0; z-index: 1; opacity: 0; cursor: pointer; }
+.date-input__native:disabled { cursor: not-allowed; }
+.date-input__native::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; opacity: 0; cursor: pointer; }
+.date-input__face { display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.date-input__text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font); }
+.date-input__face.is-empty .date-input__text { color: var(--text-3); }
+.date-input__face svg { flex: none; width: 17px; height: 17px; color: var(--text-2); }
+.date-input:focus-within .date-input__face { background: var(--glass-tint-strong); box-shadow: inset 0 0 0 1.5px var(--accent-fill), 0 0 0 4px var(--accent-glow); }
+.date-input__native:disabled + .date-input__face { opacity: 0.55; }

@@ -34,8 +34,8 @@
   /* -1 in Arabic, 1 in English: multiply a translateX by it to move along the reading direction. */
   --dir-x: -1;
 
-  /* light theme (default) */
-  color-scheme: light;
+  /* light theme (default). 'only' stops the browser from darkening the page by itself when the phone is in dark mode. */
+  color-scheme: only light;
   --bg: #ece5d7;
   --orb-1: rgba(186, 149, 85, 0.72);
   --orb-2: rgba(214, 196, 168, 0.92);
@@ -80,7 +80,7 @@
 }
 
 :root[data-theme='dark'] {
-  color-scheme: dark;
+  color-scheme: only dark;
   --bg: #141111;
   --orb-1: rgba(186, 149, 85, 0.50);
   --orb-2: rgba(195, 173, 141, 0.22);
@@ -111,4 +111,11 @@
   --chart-in: #b5842a;
   --chart-out: #2e9cb2;
   --chart-grid: rgba(246, 240, 229, 0.08);
+}
+
+/* Tell mobile browsers the site handles dark mode itself; theme comes only from data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='dark']) {
+    color-scheme: only light;
+  }
 }

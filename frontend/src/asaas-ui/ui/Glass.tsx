@@ -17,11 +17,13 @@ interface CardProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   title?: ReactNode;
   icon?: IconName;
   actions?: ReactNode;
+  /** A solid «أساس الفاخر» surface instead of glass (needs styles/luxe.css). */
+  solid?: boolean;
 }
 
-export function Card({ title, icon, actions, children, className, ...props }: CardProps) {
-  return (
-    <Glass as="section" className={cx('card', className)} {...props}>
+export function Card({ title, icon, actions, solid, children, className, ...props }: CardProps) {
+  const content = (
+    <>
       {(title || actions) && (
         <header className="card__header">
           <h2 className="card__title">
@@ -32,6 +34,18 @@ export function Card({ title, icon, actions, children, className, ...props }: Ca
         </header>
       )}
       {children}
+    </>
+  );
+  if (solid) {
+    return (
+      <section className={cx('surface', 'card', className)} {...props}>
+        {content}
+      </section>
+    );
+  }
+  return (
+    <Glass as="section" className={cx('card', className)} {...props}>
+      {content}
     </Glass>
   );
 }

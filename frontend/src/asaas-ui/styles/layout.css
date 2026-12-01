@@ -50,7 +50,7 @@
 
 /* ───────── Grids ───────── */
 /* minmax(0, 1fr): tracks may shrink below their text, so nothing overflows on phones. */
-.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gutter); }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--gutter); }
 .grid--stats { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .grid--main { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
 .grid--halves { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
